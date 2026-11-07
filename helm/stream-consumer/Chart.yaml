@@ -1,0 +1,6 @@
+apiVersion: v2
+name: stream-consumer
+description: Local Kubernetes deployment for the OBD-II Kinesis consumer
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

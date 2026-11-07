@@ -1,0 +1,94 @@
+name: Build and deploy Kinesis consumer to Floci EKS
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Deployment environment
+        required: true
+        default: dev
+
+env:
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_PAGER: ""
+  AWS_ENDPOINT_URL: http://host.docker.internal:4566
+  ECR_REGISTRY: host.docker.internal:5100
+  ECR_PULL_REGISTRY: 000000000000.dkr.ecr.us-east-1.localhost:5100
+
+jobs:
+  deploy:
+    name: Build, push, and upgrade Helm release
+    runs-on: [ubuntu-latest]
+    env:
+      DEPLOY_ENVIRONMENT: ${{ github.event.inputs.environment || 'dev' }}
+      EKS_CLUSTER_NAME: ${{ github.event.inputs.environment || 'dev' }}-obd-ii-eks
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Ensure AWS CLI is Installed
+        run: |
+          if ! command -v aws &> /dev/null; then
+            echo "AWS CLI not found. Installing..."
+            curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
+            unzip -q awscliv2.zip
+            if [ "$(id -u)" -eq 0 ]; then
+              ./aws/install
+            else
+              sudo ./aws/install
+            fi
+            rm -rf aws awscliv2.zip
+          fi
+          aws --version
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.29.0
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Build and push consumer image
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          ECR_REPOSITORY="${DEPLOY_ENVIRONMENT}-obd-ii-stream-consumer"
+          IMAGE="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+          ECR_PASSWORD="$(aws ecr get-login-password --region "$AWS_DEFAULT_REGION" --endpoint-url "$AWS_ENDPOINT_URL")"
+          printf '%s' "$ECR_PASSWORD" | docker login "$ECR_REGISTRY" --username AWS --password-stdin
+          docker build --file apps/consumer/Dockerfile --tag "$IMAGE" apps/consumer
+          docker push "$IMAGE"
+          echo "ECR_REPOSITORY=$ECR_REPOSITORY" >> "$GITHUB_ENV"
+          echo "IMAGE_TAG=$IMAGE_TAG" >> "$GITHUB_ENV"
+
+      - name: Configure EKS access
+        run: |
+          set -euo pipefail
+          aws eks update-kubeconfig \
+            --name "$EKS_CLUSTER_NAME" \
+            --region "$AWS_DEFAULT_REGION" \
+            --endpoint-url "$AWS_ENDPOINT_URL"
+          kubectl create namespace telemetry --dry-run=client -o yaml | kubectl apply -f -
+          ECR_PASSWORD="$(aws ecr get-login-password --region "$AWS_DEFAULT_REGION" --endpoint-url "$AWS_ENDPOINT_URL")"
+          kubectl create secret docker-registry floci-ecr \
+            --namespace telemetry \
+            --docker-server="$ECR_PULL_REGISTRY" \
+            --docker-username=AWS \
+            --docker-password="$ECR_PASSWORD" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Upgrade Helm release
+        run: |
+          set -euo pipefail
+          helm upgrade --install stream-consumer ./helm/stream-consumer \
+            --namespace telemetry \
+            --set-string image.repository="${ECR_PULL_REGISTRY}/${ECR_REPOSITORY}" \
+            --set-string image.tag="$IMAGE_TAG" \
+            --set-string dynamodb.tableName="${DEPLOY_ENVIRONMENT}-obd-ii-vehicle-telemetry" \
+            --set image.pullPolicy=Always

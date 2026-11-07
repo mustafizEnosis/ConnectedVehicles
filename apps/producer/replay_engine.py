@@ -2,6 +2,7 @@ import time
 import json
 import logging
 import os
+import random
 from datetime import datetime
 from urllib.parse import urlparse
 
@@ -96,8 +97,11 @@ def generate_telemetry_data(vehicle_id):
     return {
         "vehicle_id": vehicle_id,
         "timestamp": datetime.utcnow().isoformat() + "Z",
+        "lat": round(37.7749 + random.uniform(-0.02, 0.02), 6),
+        "lon": round(-122.4194 + random.uniform(-0.02, 0.02), 6),
         "rpm": 1500 + (hash(vehicle_id + str(int(time.time()))) % 3500),  # 1500-5000 RPM
         "speed": (hash(vehicle_id + str(int(time.time()))) % 120),  # 0-120 mph
+        "battery_status": random.randint(20, 100),
         "engine_temp": 180 + (hash(vehicle_id + str(int(time.time()))) % 20),  # 180-200°F
         "diagnostic_codes": [] if (hash(vehicle_id + str(int(time.time()))) % 10) != 0 else ["P0123", "P0456"],
         "fuel_level": 10 + (hash(vehicle_id + str(int(time.time()))) % 90),  # 10-100%

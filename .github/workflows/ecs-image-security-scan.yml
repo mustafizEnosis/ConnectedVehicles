@@ -141,7 +141,7 @@ jobs:
           trivy image \
             --pkg-types os,library \
             --format json \
-            --severity "CRITICAL" \
+            --severity "HIGH" \
             --scanners vuln,config \
             --output "$REPORT_PATH" \
             "${{ steps.discover.outputs.image_uri }}" > "$SUMMARY_PATH" 2>&1 || true
@@ -270,31 +270,32 @@ jobs:
           else
             echo "Running locally in act: skipped 'git push' to prevent credential hangs."
           fi
-      - name: Create Pull Request
-        if: steps.check.outputs.vulnerabilities_found == 'true'
-        uses: peter-evans/create-pull-request@v6
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          commit-message: "security(auto-fix): update Dockerfile and requirements to fix Trivy vulnerabilities"
-          title: "🔒 Auto-fix: Remediate Trivy HIGH/CRITICAL vulnerabilities in obd-ii-replay-engine"
-          body: |
-            ## Security Auto-Fix
+      # - name: Create Pull Request
+      #   if: steps.check.outputs.vulnerabilities_found == 'true'
+      #   uses: peter-evans/create-pull-request@v6
+      #   with:
+      #     token: ${{ secrets.GITHUB_TOKEN }}
+      #     commit-message: "security(auto-fix): update Dockerfile and requirements to fix Trivy vulnerabilities"
+      #     title: "🔒 Auto-fix: Remediate Trivy HIGH/CRITICAL vulnerabilities in obd-ii-replay-engine"
+      #     body: |
+      #       ## Security Auto-Fix
 
-            Automated vulnerability remediation triggered by Trivy scan.
+      #       Automated vulnerability remediation triggered by Trivy scan.
 
-            ### Vulnerabilities Found
-            - **Critical**: ${CRITICAL_COUNT:-0}
-            - **High**: ${HIGH_COUNT:-0}
+      #       ### Vulnerabilities Found
+      #       - **Critical**: ${CRITICAL_COUNT:-0}
+      #       - **High**: ${HIGH_COUNT:-0}
 
-            ### Trivy Report
-            See workflow run for full scan details.
+      #       ### Trivy Report
+      #       See workflow run for full scan details.
 
-            ### Testing
-            - [ ] Build image successfully
-            - [ ] Application starts correctly
-            - [ ] Dependencies install without errors
+      #       ### Testing
+      #       - [ ] Build image successfully
+      #       - [ ] Application starts correctly
+      #       - [ ] Dependencies install without errors
 
-            🤖 Generated with [Claude Code](https://claude.com/claude-code)
-          branch: ${{ steps.branch.outputs.branch_name }}
-          base: main
-          delete-branch: true
+          #   🤖 Generated with [Claude Code](https://claude.com/claude-code)
+          # branch: auto-fix/dockerfile-trivy
+          # branch-suffix: short-commit-hash
+          # base: main
+          # delete-branch: true

@@ -113,7 +113,7 @@ jobs:
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
-          context: ./obd-ii-replay-engine
+          context: ./apps/producer
           push: true
           tags: ${{ steps.tags.outputs.image_name }}
 

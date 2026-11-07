@@ -25,11 +25,16 @@ services:
       timeout: 3s
       retries: 5
     networks:
-      - telemetry-net
+      telemetry-net:
+        ipv4_address: 172.18.0.2
 
 networks:
   telemetry-net:
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.18.0.0/16
+          gateway: 172.18.0.1
 
   # Use http://localhost:4566/_floci/ui
   # floci-ui:

@@ -1,0 +1,33 @@
+replicaCount: 1
+
+image:
+  repository: 000000000000.dkr.ecr.us-east-1.localhost:5100/dev-obd-ii-stream-consumer
+  tag: dev
+  pullPolicy: IfNotPresent
+
+imagePullSecrets:
+  - name: floci-ecr
+
+nameOverride: ""
+namespace: telemetry
+
+aws:
+  region: us-east-1
+  endpointUrl: http://172.18.0.2:4566
+  accessKeyId: test
+  secretAccessKey: test
+
+kinesis:
+  streamName: dev-obd-ii-telemetry
+  pollIntervalSeconds: "1"
+
+dynamodb:
+  tableName: dev-obd-ii-vehicle-telemetry
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

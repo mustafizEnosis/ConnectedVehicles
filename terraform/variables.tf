@@ -4,6 +4,77 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
+variable "aws_endpoint_url" {
+  description = "Local AWS-compatible endpoint used for all provider services"
+  type        = string
+  default     = "http://host.docker.internal:4566"
+}
+
+variable "local_kubernetes_cluster_name" {
+  description = "EKS cluster name reported by the local Container Insights metrics agent"
+  type        = string
+  default     = "dev-obd-ii-eks"
+}
+
+variable "worker_namespace" {
+  description = "Kubernetes namespace used for the Kinesis stream consumer"
+  type        = string
+  default     = "telemetry"
+}
+
+variable "eks_node_instance_type" {
+  description = "Instance type for EKS managed worker nodes"
+  type        = string
+  default     = "t3.small"
+}
+
+variable "eks_kubernetes_version" {
+  description = "Kubernetes version for the EKS cluster"
+  type        = string
+  default     = "1.29"
+}
+
+variable "eks_node_min_size" {
+  description = "Minimum number of EKS worker nodes"
+  type        = number
+  default     = 1
+}
+
+variable "eks_node_desired_size" {
+  description = "Desired number of EKS worker nodes"
+  type        = number
+  default     = 2
+}
+
+variable "eks_node_max_size" {
+  description = "Maximum number of EKS worker nodes"
+  type        = number
+  default     = 4
+
+  validation {
+    condition     = var.eks_node_min_size <= var.eks_node_desired_size && var.eks_node_desired_size <= var.eks_node_max_size
+    error_message = "EKS node sizes must satisfy min_size <= desired_size <= max_size."
+  }
+}
+
+variable "incident_webhook_url" {
+  description = "HTTP webhook adapter that accepts EventBridge alarm events"
+  type        = string
+  default     = ""
+}
+
+variable "incident_webhook_api_key" {
+  description = "API key for the incident webhook adapter"
+  type        = string
+  sensitive   = true
+  default     = ""
+
+  validation {
+    condition     = (var.incident_webhook_url == "") == (var.incident_webhook_api_key == "")
+    error_message = "Set both incident_webhook_url and incident_webhook_api_key, or leave both empty."
+  }
+}
+
 variable "vpc_cidr" {
   description = "CIDR block for the VPC"
   type        = string

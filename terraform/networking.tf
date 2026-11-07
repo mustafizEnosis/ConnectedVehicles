@@ -52,8 +52,10 @@ resource "aws_subnet" "public" {
   availability_zone       = data.aws_availability_zones.available.names[count.index]
 
   tags = {
-    Name        = "${var.environment}-public-subnet-${count.index}"
-    Environment = var.environment
+    Name                                               = "${var.environment}-public-subnet-${count.index}"
+    Environment                                        = var.environment
+    "kubernetes.io/cluster/${var.environment}-obd-ii-eks" = "shared"
+    "kubernetes.io/role/elb"                          = "1"
   }
 }
 
@@ -65,8 +67,10 @@ resource "aws_subnet" "private" {
   availability_zone = data.aws_availability_zones.available.names[count.index]
 
   tags = {
-    Name        = "${var.environment}-private-subnet-${count.index}"
-    Environment = var.environment
+    Name                                               = "${var.environment}-private-subnet-${count.index}"
+    Environment                                        = var.environment
+    "kubernetes.io/cluster/${var.environment}-obd-ii-eks" = "shared"
+    "kubernetes.io/role/internal-elb"                 = "1"
   }
 }
 

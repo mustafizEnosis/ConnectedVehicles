@@ -1,17 +1,10 @@
-act -j plan -W .github/workflows/deploy-aws.yml     -s AWS_ACCESS_KEY_ID=test     -s AWS_SECRET_ACCESS_KEY=test     -s AWS_DEFAULT_REGION=us-east-1     -s AWS_ENDPOINT_URL=http://host.docker.internal:4566     -P ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-latest    --input environment=dev     --input action=plan --container-options "-v $(pwd)/terraform/terraform.tfvars:/tmp/terraform.tfvars"
+act -j plan -W .github/workflows/deploy-aws-terraform.yml     -s AWS_ACCESS_KEY_ID=test     -s AWS_SECRET_ACCESS_KEY=test     -s AWS_DEFAULT_REGION=us-east-1     -s AWS_ENDPOINT_URL=http://host.docker.internal:4566     -P ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-latest    --input environment=dev     --input action=plan --container-options "-v $(pwd)/terraform/terraform.tfvars:/tmp/terraform.tfvars"
 
-act -j apply -W .github/workflows/deploy-aws.yml     -s AWS_ACCESS_KEY_ID=test     -s AWS_SECRET_ACCESS_KEY=test     -s AWS_DEFAULT_REGION=us-east-1     -s AWS_ENDPOINT_URL=http://host.docker.internal:4566     -P ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-latest    --input environment=dev     --input action=apply --container-options "-v $(pwd)/terraform/terraform.tfvars:/tmp/terraform.tfvars" --env TF_LOG=ERROR
+act -j apply -W .github/workflows/deploy-aws-terraform.yml     -s AWS_ACCESS_KEY_ID=test     -s AWS_SECRET_ACCESS_KEY=test     -s AWS_DEFAULT_REGION=us-east-1     -s AWS_ENDPOINT_URL=http://host.docker.internal:4566     -P ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-latest    --input environment=dev     --input action=apply --container-options "-v $(pwd)/terraform/terraform.tfvars:/tmp/terraform.tfvars" --env TF_LOG=ERROR
 
-act -j build_and_push -W .github/workflows/deploy-docker-to-floci.yml     -s AWS_ACCESS_KEY_ID=test     -s AWS_SECRET_ACCESS_KEY=test     -s AWS_DEFAULT_REGION=us-east-1     -s AWS_ENDPOINT_URL=http://host.docker.internal:4566     -P ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-latest    --input environment=dev
+act -j build_and_push -W .github/workflows/deploy-to-ecs.yml     -s AWS_ACCESS_KEY_ID=test     -s AWS_SECRET_ACCESS_KEY=test     -s AWS_DEFAULT_REGION=us-east-1     -s AWS_ENDPOINT_URL=http://host.docker.internal:4566     -P ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-latest    --input environment=dev
 
-export AWS_ACCESS_KEY_ID=test
-export AWS_SECRET_ACCESS_KEY=test
-export AWS_DEFAULT_REGION=us-east-1
-
-
-act -j apply -W .github/workflows/deploy-aws.yml     -s AWS_ACCESS_KEY_ID=test     -s AWS_SECRET_ACCESS_KEY=test     -s AWS_DEFAULT_REGION=us-east-1     -s AWS_ENDPOINT_URL=http://host.docker.internal:4566     -P ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-latest    --input environment=dev     --input action=apply --use-gitignore=false --env TF_LOG=ERROR
-
-act -j build_and_push -W .github/workflows/deploy-docker-to-floci.yml     -s AWS_ACCESS_KEY_ID=test     -s AWS_SECRET_ACCESS_KEY=test     -s AWS_DEFAULT_REGION=us-east-1     -s AWS_ENDPOINT_URL=http://host.docker.internal:4566     -P ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-latest    --input environment=dev
+act -W .github/workflows/deploy-consumer-to-eks.yml     -s AWS_ACCESS_KEY_ID=test     -s AWS_SECRET_ACCESS_KEY=test     -s AWS_DEFAULT_REGION=us-east-1     -s AWS_ENDPOINT_URL=http://host.docker.internal:4566     -P ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-latest    --input environment=dev
 
 export AWS_ACCESS_KEY_ID=test
 export AWS_SECRET_ACCESS_KEY=test
@@ -31,4 +24,66 @@ aws kinesis get-records \
   --shard-iterator "$ITERATOR" \
   --region us-east-1 \
   --endpoint-url http://localhost:4566
+
+
+aws eks create-cluster \
+  --name "dev-obd-ii-eks" \
+  --role-arn "arn:aws:iam::000000000000:role/dev-eks-cluster-role" \
+  --resources-vpc-config '{
+    "subnetIds": [
+      "subnet-ee4214ff",
+      "subnet-ea643473",
+      "subnet-3094e1df",
+      "subnet-d4b3f266"
+    ],
+    "endpointPublicAccess": true,
+    "endpointPrivateAccess": true,
+    "publicAccessCidrs": ["0.0.0.0/0"]
+  }' \
+  --endpoint-url http://localhost:4566
+
+  kubectl create secret docker-registry floci-ecr --namespace telemetry --docker-server="000000000000.dkr.ecr.us-east-1.localhost:5100" --docker-username=AWS --docker-password=floci --dry-run=client -o yaml | kubectl apply -f -
+
+  kubectl set image deployment/stream-consumer-stream-consumer stream-consumer="000000000000.dkr.ecr.us-east-1.localhost:5100/dev-obd-ii-stream-consumer:24f8a20adb8edf42a87a79920b1d1fa1bd0daaa7" --namespace telemetry
+
+ecr_repository_url = "000000000000.dkr.ecr.***.localhost:5100/dev-obd-ii-replay-engine"
+ecs_cluster_name = "obd-ii-replay-cluster"
+ecs_service_name = "dev-obd-ii-replay-engine-service"
+ecs_tasks_security_group_id = "sg-5f6e71ef7cf93a2e2"
+eks_cluster_certificate_authority_data = <sensitive>
+eks_cluster_endpoint = "https://localhost:6500"
+eks_cluster_name = "dev-obd-ii-eks"
+internet_gateway_id = "igw-5f337815"
+kinesis_stream_arn = "arn:aws:kinesis:***:000000000000:stream/dev-obd-ii-telemetry"
+kinesis_stream_name = "dev-obd-ii-telemetry"
+mq_broker_endpoints = tolist([
+  "amqp://172.18.0.5:5672",
+])
+mq_security_group_id = "sg-58cf235f1b60f4ba6"
+nat_gateway_ids = [
+  "nat-3962c7ddf7e473f9f",
+  "nat-3d65a7df25c7b2058",
+]
+private_subnet_ids = [
+  "subnet-6d20a481",
+  "subnet-fc9b6dee",
+]
+public_subnet_ids = [
+  "subnet-4d8f56db",
+  "subnet-10023e6e",
+]
+s3_endpoint_id = "vpce-8231369b8807d3009"
+sqs_queue_url = "http://localhost:4566/000000000000/dev-obd-ii-faulty-payloads"
+stream_consumer_ecr_repository_url = "000000000000.dkr.ecr.***.localhost:5100/dev-obd-ii-stream-consumer"
+vpc_id = "vpc-4ed9b755"
+
+## Floci EKS consumer deployment
+
+Run the Terraform and consumer deployment workflows on a Linux self-hosted GitHub Actions runner. The runner needs Docker, AWS CLI, Terraform, `kubectl`, Helm, network access to Floci on ports 4566/5100, and access to the Floci EKS Kubernetes API endpoint. Apply Terraform before running the consumer workflow so the EKS cluster, managed node group, and ECR repository exist.
+
+The consumer workflow builds `apps/consumer`, pushes the image to Floci ECR, creates the registry pull secret in the `telemetry` namespace, and upgrades `helm/stream-consumer`. Floci must implement the EKS APIs and return a Kubernetes API endpoint reachable from that runner for the workflow to complete.
+
+Keep the chart at one replica until the consumer has shared shard leases and checkpoints; otherwise replicas can replay the same Kinesis records. Container Insights alarms expect `pod_cpu_utilization` and `pod_memory_utilization` metrics for the configured EKS cluster and namespace; a metrics agent must publish those metrics to Floci before the alarms can transition.
+
+Set `TF_VAR_incident_webhook_url` and `TF_VAR_incident_webhook_api_key` when applying Terraform to enable authenticated EventBridge delivery to the HTTP adapter. Leave both unset to create the alarms/rule without an external target. Do not commit the API key or Terraform state.
 

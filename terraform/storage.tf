@@ -41,7 +41,41 @@ resource "aws_ecr_repository" "replay_engine" {
   }
 }
 
+resource "aws_ecr_repository" "stream_consumer" {
+  name                 = "${var.environment}-obd-ii-stream-consumer"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = {
+    Name        = "${var.environment}-obd-ii-stream-consumer-repo"
+    Environment = var.environment
+  }
+}
+
+resource "aws_dynamodb_table" "vehicle_telemetry" {
+  name         = "${var.environment}-obd-ii-vehicle-telemetry"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "vehicle_id"
+
+  attribute {
+    name = "vehicle_id"
+    type = "S"
+  }
+
+  tags = {
+    Name        = "${var.environment}-obd-ii-vehicle-telemetry"
+    Environment = var.environment
+  }
+}
+
 # Output the repository URL
 output "ecr_repository_url" {
   value = aws_ecr_repository.replay_engine.repository_url
+}
+
+output "stream_consumer_ecr_repository_url" {
+  value = aws_ecr_repository.stream_consumer.repository_url
 }
