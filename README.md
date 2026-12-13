@@ -26,25 +26,31 @@ aws kinesis get-records \
   --endpoint-url http://localhost:4566
 
 
-aws eks create-cluster \
-  --name "dev-obd-ii-eks" \
-  --role-arn "arn:aws:iam::000000000000:role/dev-eks-cluster-role" \
-  --resources-vpc-config '{
-    "subnetIds": [
-      "subnet-ee4214ff",
-      "subnet-ea643473",
-      "subnet-3094e1df",
-      "subnet-d4b3f266"
-    ],
-    "endpointPublicAccess": true,
-    "endpointPrivateAccess": true,
-    "publicAccessCidrs": ["0.0.0.0/0"]
-  }' \
+# 1. Remove the crashed container and clean up the temporary db file
+docker rm -f floci-eks-dev-obd-ii-eks
+rm -f /tmp/k3s-state.db
+
+# 2. Delete the stale cluster record in Floci
+aws eks delete-cluster \
+  --name dev-obd-ii-eks \
   --endpoint-url http://localhost:4566
 
-  kubectl create secret docker-registry floci-ecr --namespace telemetry --docker-server="000000000000.dkr.ecr.us-east-1.localhost:5100" --docker-username=AWS --docker-password=floci --dry-run=client -o yaml | kubectl apply -f -
 
-  kubectl set image deployment/stream-consumer-stream-consumer stream-consumer="000000000000.dkr.ecr.us-east-1.localhost:5100/dev-obd-ii-stream-consumer:24f8a20adb8edf42a87a79920b1d1fa1bd0daaa7" --namespace telemetry
+aws eks create-cluster \
+  --name dev-obd-ii-eks \
+  --role-arn arn:aws:iam::000000000000:role/dev-eks-cluster-role \
+  --resources-vpc-config subnetIds=subnet-6d20a481,subnet-4d8f56db,subnet-fc9b6dee,subnet-10023e6e,endpointPublicAccess=true,endpointPrivateAccess=true,publicAccessCidrs=0.0.0.0/0 \
+  --tags Environment=dev,Name=dev-obd-ii-eks \
+  --region us-east-1 \
+  --endpoint-url http://localhost:4566
+
+kubectl delete node 82c49b7b5c07
+
+kubectl delete pods stream-consumer-stream-consumer-8577747d75-c2b82 -n telemetry
+
+kubectl create secret docker-registry floci-ecr --namespace telemetry --docker-server="000000000000.dkr.ecr.us-east-1.localhost:5100" --docker-username=AWS --docker-password=floci --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl set image deployment/stream-consumer-stream-consumer stream-consumer="000000000000.dkr.ecr.us-east-1.localhost:5100/dev-obd-ii-stream-consumer:24f8a20adb8edf42a87a79920b1d1fa1bd0daaa7" --namespace telemetry
 
 ecr_repository_url = "000000000000.dkr.ecr.***.localhost:5100/dev-obd-ii-replay-engine"
 ecs_cluster_name = "obd-ii-replay-cluster"

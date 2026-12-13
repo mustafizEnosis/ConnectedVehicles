@@ -19,6 +19,7 @@ services:
       - FLOCI_SERVICES_IOT_MQTT_HOST=0.0.0.0
       - FLOCI_SERVICES_IOT_MQTT_PORT=1883
       - QUARKUS_HTTP_HOST=0.0.0.0
+      - FLOCI_SERVICES_EKS_DOCKER_NETWORK=floci_telemetry-net
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:4566/health"]
       interval: 5s
@@ -27,6 +28,44 @@ services:
     networks:
       telemetry-net:
         ipv4_address: 172.18.0.2
+
+  supervisor:
+    build:
+      context: ./supervisor
+    container_name: floci-supervisor
+    restart: unless-stopped
+    depends_on:
+      floci:
+        condition: service_started
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      FLOCI_ENDPOINT_URL: http://floci:4566
+      KINESIS_STREAM_NAME: dev-obd-ii-telemetry
+      DYNAMODB_TABLE_NAME: dev-obd-ii-vehicle-telemetry
+      K8S_NAMESPACE: telemetry
+      K3S_CONTAINER_NAME: floci-eks-dev-obd-ii-eks
+      DOCKER_NETWORK_NAME: floci_telemetry-net
+      POLL_INTERVAL_SECONDS: "30"
+      PIPELINE_LAG_THRESHOLD_SECONDS: "60"
+      PIPELINE_SOURCE_FRESHNESS_SECONDS: "300"
+      REMEDIATION_MODE: observe
+      SUPERVISOR_LOG_FILE: /var/log/floci-supervisor/findings.log
+    volumes:
+      # The supervisor only uses Docker inspect/events and read-only kubectl queries.
+      # The Docker socket remains host-root-equivalent despite this read-only mount.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./supervisor/logs:/var/log/floci-supervisor
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - telemetry-net
 
 networks:
   telemetry-net:

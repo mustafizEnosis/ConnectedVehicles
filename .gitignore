@@ -1,3 +1,4 @@
 /.claude
 *.tfvars
 floci/*data
+floci/supervisor/logs/
