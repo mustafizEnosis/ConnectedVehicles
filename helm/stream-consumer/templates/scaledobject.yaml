@@ -1,0 +1,30 @@
+{{- if .Values.autoscaling.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "stream-consumer.fullname" . }}
+  namespace: {{ .Values.namespace }}
+spec:
+  scaleTargetRef:
+    name: {{ include "stream-consumer.fullname" . }}
+  minReplicaCount: {{ .Values.autoscaling.minReplicaCount }}
+  maxReplicaCount: {{ .Values.autoscaling.maxReplicaCount }}
+  pollingInterval: {{ .Values.autoscaling.pollingInterval }}
+  cooldownPeriod: {{ .Values.autoscaling.cooldownPeriod }}
+  triggers:
+    - type: aws-cloudwatch
+      authenticationRef:
+        name: {{ .Values.autoscaling.triggerAuthenticationName }}
+      metadata:
+        namespace: {{ .Values.autoscaling.iteratorAgeMetricNamespace | quote }}
+        metricName: GetRecords.IteratorAgeMilliseconds
+        dimensionName: StreamName;ConsumerName
+        dimensionValue: {{ printf "%s;%s" .Values.kinesis.streamName .Values.kinesis.applicationName | quote }}
+        awsRegion: {{ .Values.aws.region | quote }}
+        awsEndpoint: {{ .Values.aws.endpointUrl | quote }}
+        metricStat: Maximum
+        metricStatPeriod: "60"
+        metricCollectionTime: "300"
+        metricEndTimeOffset: "60"
+        targetMetricValue: {{ .Values.autoscaling.iteratorAgeTargetMilliseconds | quote }}
+{{- end }}

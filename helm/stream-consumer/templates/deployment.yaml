@@ -7,7 +7,9 @@ metadata:
     app.kubernetes.io/name: {{ include "stream-consumer.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}
 spec:
+  {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
+  {{- end }}
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ include "stream-consumer.name" . }}
@@ -35,8 +37,14 @@ spec:
               value: {{ .Values.aws.secretAccessKey | quote }}
             - name: KINESIS_STREAM_NAME
               value: {{ .Values.kinesis.streamName | quote }}
-            - name: POLL_INTERVAL_SECONDS
-              value: {{ .Values.kinesis.pollIntervalSeconds | quote }}
+            - name: KCL_APPLICATION_NAME
+              value: {{ .Values.kinesis.applicationName | quote }}
+            - name: CLOUDWATCH_METRIC_NAMESPACE
+              value: {{ .Values.autoscaling.iteratorAgeMetricNamespace | quote }}
+            - name: KCL_INITIAL_POSITION
+              value: {{ .Values.kinesis.initialPosition | quote }}
+            - name: KCL_IDLE_TIME_BETWEEN_READS_IN_MILLIS
+              value: {{ .Values.kinesis.idleTimeBetweenReadsInMillis | quote }}
             - name: DYNAMODB_TABLE_NAME
               value: {{ .Values.dynamodb.tableName | quote }}
           resources:

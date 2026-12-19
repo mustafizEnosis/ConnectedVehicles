@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: 000000000000.dkr.ecr.us-east-1.localhost:5100/dev-obd-ii-stream-consumer
+  repository: 000000000000.dkr.ecr.us-east-1.localhost:4566/dev-obd-ii-stream-consumer
   tag: dev
   pullPolicy: IfNotPresent
 
@@ -19,10 +19,22 @@ aws:
 
 kinesis:
   streamName: dev-obd-ii-telemetry
-  pollIntervalSeconds: "1"
+  applicationName: dev-obd-ii-stream-consumer
+  idleTimeBetweenReadsInMillis: "1000"
+  initialPosition: LATEST
 
 dynamodb:
   tableName: dev-obd-ii-vehicle-telemetry
+
+autoscaling:
+  enabled: true
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  pollingInterval: 30
+  cooldownPeriod: 300
+  iteratorAgeTargetMilliseconds: 60000
+  iteratorAgeMetricNamespace: ConnectedVehicles/Kinesis
+  triggerAuthenticationName: stream-consumer-kinesis
 
 resources:
   requests:
@@ -30,4 +42,4 @@ resources:
     memory: 128Mi
   limits:
     cpu: 500m
-    memory: 512Mi
+    memory: 1Gi

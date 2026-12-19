@@ -15,7 +15,8 @@ env:
   AWS_PAGER: ""
   AWS_ENDPOINT_URL: http://host.docker.internal:4566
   ECR_REGISTRY: host.docker.internal:5100
-  ECR_PULL_REGISTRY: 000000000000.dkr.ecr.us-east-1.localhost:5100
+  ECR_PULL_REGISTRY: 000000000000.dkr.ecr.us-east-1.localhost:4566
+  ARGOCD_REPO_TOKEN: ${{ secrets.ARGOCD_REPO_TOKEN }}
 
 jobs:
   deploy:
@@ -53,6 +54,17 @@ jobs:
         with:
           version: v3.16.4
 
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Read configured Kinesis shard count
+        run: |
+          set -euo pipefail
+          terraform -chdir=terraform init -input=false
+          echo "KINESIS_SHARD_COUNT=$(terraform -chdir=terraform output -raw kinesis_shard_count)" >> "$GITHUB_ENV"
+
       - name: Build and push consumer image
         env:
           IMAGE_TAG: ${{ github.sha }}
@@ -74,13 +86,73 @@ jobs:
             --name "$EKS_CLUSTER_NAME" \
             --region "$AWS_DEFAULT_REGION" \
             --endpoint-url "$AWS_ENDPOINT_URL"
-          kubectl create namespace telemetry --dry-run=client -o yaml | kubectl apply -f -
+          kubectl create namespace telemetry --dry-run=client --validate=false -o yaml | kubectl apply -f -
           ECR_PASSWORD="$(aws ecr get-login-password --region "$AWS_DEFAULT_REGION" --endpoint-url "$AWS_ENDPOINT_URL")"
           kubectl create secret docker-registry floci-ecr \
             --namespace telemetry \
             --docker-server="$ECR_PULL_REGISTRY" \
             --docker-username=AWS \
             --docker-password="$ECR_PASSWORD" \
+            --dry-run=client --validate=false -o yaml | kubectl apply -f -
+
+      - name: Install KEDA
+        run: |
+          set -euo pipefail
+          helm repo add kedacore https://kedacore.github.io/charts
+          helm repo update kedacore
+          helm upgrade --install keda kedacore/keda \
+            --version 2.18.2 \
+            --namespace keda \
+            --create-namespace \
+            --wait \
+            --timeout 5m
+          kubectl wait --for=condition=Established --timeout=120s crd/scaledobjects.keda.sh
+          kubectl wait --for=condition=Established --timeout=120s crd/triggerauthentications.keda.sh
+
+      - name: Install Argo CD and Argo Rollouts demos
+        run: |
+          set -euo pipefail
+          kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply --namespace argocd \
+            --server-side \
+            -f https://raw.githubusercontent.com/argoproj/argo-cd/v2.14.12/manifests/install.yaml
+          kubectl rollout status deployment/argocd-server --namespace argocd --timeout=5m
+
+          kubectl create namespace argo-rollouts --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply --namespace argo-rollouts \
+            -f https://github.com/argoproj/argo-rollouts/releases/download/v1.8.3/install.yaml
+          kubectl wait --for=condition=Established --timeout=120s crd/rollouts.argoproj.io
+          kubectl rollout status deployment/argo-rollouts --namespace argo-rollouts --timeout=5m
+
+          kubectl patch deployment argocd-server \
+            --namespace argocd \
+            --type strategic \
+            --patch-file argocd/rollout-extension-patch.yaml
+          kubectl rollout status deployment/argocd-server --namespace argocd --timeout=5m
+
+          if [[ -n "${ARGOCD_REPO_TOKEN:-}" ]]; then
+            kubectl create secret generic connectedvehicles-repo \
+              --namespace argocd \
+              --from-literal=type=git \
+              --from-literal=url=https://github.com/mustafizEnosis/ConnectedVehicles.git \
+              --from-literal=username=x-access-token \
+              --from-literal=password="$ARGOCD_REPO_TOKEN" \
+              --dry-run=client -o yaml | kubectl apply -f -
+            kubectl label secret connectedvehicles-repo \
+              --namespace argocd \
+              argocd.argoproj.io/secret-type=repository \
+              --overwrite
+          fi
+
+          kubectl apply -f argocd/applications.yaml
+
+      - name: Configure KEDA AWS credentials
+        run: |
+          set -euo pipefail
+          kubectl create secret generic keda-aws-credentials \
+            --namespace telemetry \
+            --from-literal=AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID" \
+            --from-literal=AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY" \
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Upgrade Helm release
@@ -90,5 +162,8 @@ jobs:
             --namespace telemetry \
             --set-string image.repository="${ECR_PULL_REGISTRY}/${ECR_REPOSITORY}" \
             --set-string image.tag="$IMAGE_TAG" \
+            --set-string kinesis.streamName="${DEPLOY_ENVIRONMENT}-obd-ii-telemetry" \
+            --set-string kinesis.applicationName="${DEPLOY_ENVIRONMENT}-obd-ii-stream-consumer" \
+            --set autoscaling.maxReplicaCount="$KINESIS_SHARD_COUNT" \
             --set-string dynamodb.tableName="${DEPLOY_ENVIRONMENT}-obd-ii-vehicle-telemetry" \
             --set image.pullPolicy=Always

@@ -21,7 +21,15 @@ services:
       - QUARKUS_HTTP_HOST=0.0.0.0
       - FLOCI_SERVICES_EKS_DOCKER_NETWORK=floci_telemetry-net
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4566/health"]
+      test:
+        - CMD
+        - /usr/bin/bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/4566 &&
+          printf 'GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          IFS= read -r -t 2 response <&3 &&
+          [[ "$$response" == "HTTP/1.1 200"* ]]
       interval: 5s
       timeout: 3s
       retries: 5

@@ -90,4 +90,4 @@ jobs:
 
       - name: Terraform Apply
         working-directory: ./terraform
-        run: terraform apply -var="environment=${{ github.event.inputs.environment }}" -var-file="/tmp/terraform.tfvars" -auto-approve -input=false
+        run: terraform apply -replace="aws_eks_cluster.main" -replace="aws_kinesis_stream.telemetry" -var="environment=${{ github.event.inputs.environment }}" -var-file="/tmp/terraform.tfvars" -auto-approve -input=false

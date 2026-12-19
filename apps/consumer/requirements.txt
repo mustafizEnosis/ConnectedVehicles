@@ -1,1 +1,2 @@
 boto3
+amazon-kclpy==3.2.0

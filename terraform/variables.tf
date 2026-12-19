@@ -118,9 +118,14 @@ variable "mqtt_topic" {
 }
 
 variable "kinesis_shard_count" {
-  description = "Number of shards for the telemetry Kinesis stream"
+  description = "Kinesis shard count and KEDA consumer max replica count"
   type        = number
-  default     = 1
+  default     = 4
+
+  validation {
+    condition     = var.kinesis_shard_count >= 1 && floor(var.kinesis_shard_count) == var.kinesis_shard_count
+    error_message = "kinesis_shard_count must be a positive whole number."
+  }
 }
 
 variable "kinesis_retention_hours" {

@@ -26,3 +26,8 @@ output "kinesis_stream_arn" {
   description = "ARN of the Kinesis stream receiving telemetry"
   value       = aws_kinesis_stream.telemetry.arn
 }
+
+output "kinesis_shard_count" {
+  description = "Kinesis stream shard count; use as the consumer max replica count"
+  value       = aws_kinesis_stream.telemetry.shard_count
+}

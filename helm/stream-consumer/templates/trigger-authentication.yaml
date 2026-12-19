@@ -1,0 +1,15 @@
+{{- if .Values.autoscaling.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ .Values.autoscaling.triggerAuthenticationName }}
+  namespace: {{ .Values.namespace }}
+spec:
+  secretTargetRef:
+    - parameter: awsAccessKeyID
+      name: keda-aws-credentials
+      key: AWS_ACCESS_KEY_ID
+    - parameter: awsSecretAccessKey
+      name: keda-aws-credentials
+      key: AWS_SECRET_ACCESS_KEY
+{{- end }}

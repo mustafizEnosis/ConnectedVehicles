@@ -215,3 +215,67 @@ resource "aws_iam_role_policy_attachment" "eks_node_vehicle_telemetry_write" {
 # Data sources for current region and account ID
 data "aws_region" "current" {}
 data "aws_caller_identity" "current" {}
+
+locals {
+  kinesis_consumer_application_name = "${var.environment}-obd-ii-stream-consumer"
+}
+
+resource "aws_iam_policy" "eks_node_kinesis_consumer" {
+  name        = "${var.environment}-eks-node-kinesis-consumer"
+  description = "Allow KCL workers and KEDA to consume and scale the Kinesis telemetry stream"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "kinesis:DescribeStream",
+          "kinesis:DescribeStreamSummary",
+          "kinesis:GetRecords",
+          "kinesis:GetShardIterator",
+          "kinesis:ListShards"
+        ]
+        Resource = aws_kinesis_stream.telemetry.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "dynamodb:CreateTable"
+        ]
+        Resource = "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.kinesis_consumer_application_name}*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "dynamodb:BatchWriteItem",
+          "dynamodb:DeleteItem",
+          "dynamodb:DescribeTable",
+          "dynamodb:GetItem",
+          "dynamodb:PutItem",
+          "dynamodb:Query",
+          "dynamodb:Scan",
+          "dynamodb:UpdateItem",
+          "dynamodb:UpdateTable"
+        ]
+        Resource = [
+          "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.kinesis_consumer_application_name}*",
+          "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${local.kinesis_consumer_application_name}*/index/*"
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "cloudwatch:GetMetricData",
+          "cloudwatch:PutMetricData"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "eks_node_kinesis_consumer" {
+  role       = aws_iam_role.eks_node.name
+  policy_arn = aws_iam_policy.eks_node_kinesis_consumer.arn
+}
